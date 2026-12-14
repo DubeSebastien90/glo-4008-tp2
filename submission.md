@@ -3,15 +3,60 @@
 ### Nom complet: Sébastien Dubé
 ### NIP: 537 153 241
 ### Liste des codes et descriptions des fonctionnalités sélectionnées:
-Exemple:
-- (FA2) Intégration du Service Mesh Consul-Connect ==> 5%
-- (FA21) Intégration de la fonctionnalité de Service Discovery de Consul-Connect ==> 5%
-- (FA22) Observabilité des services et de leurs états (healthcheck) au travers du UI de Consul ==> 5%
-- (FA23) Définition d'Intentions limitant la communication entre les services au strict nécessaire ==> 10%
-- (FA24) Configuration de Canary Deployment et/ou Blue-green/A-B Deployment ==> 10%
+À compléter.
 
 ### Directives nécessaires à la correction
-XXXXX
+
+Testé sur Kind avec le cluster.yaml fourni :
+
+```
+kind create cluster --config cluster.yaml
+```
+
+Mon Docker Desktop est encore en cgroup v1, et Kubernetes 1.35+ refuse de démarrer avec ça. J'ai dû forcer une image 1.34 :
+
+```
+kind create cluster --config cluster.yaml --image kindest/node:v1.34.3
+```
+
+Pas d'Ingress Controller par défaut dans Kind, donc installer NGINX avant. Même commande Helm que le lab 5 + une tolérance pour que ça roule aussi sur le control-plane (c'est lui qui a le port 80 dans cluster.yaml) :
+
+```
+helm upgrade --install ingress-nginx ingress-nginx --repo https://kubernetes.github.io/ingress-nginx --namespace ingress-nginx --create-namespace --set controller.hostNetwork=true --set controller.hostPort.enabled=true --set controller.service.type=NodePort --set controller.dnsPolicy=ClusterFirstWithHostNet --set controller.kind=DaemonSet --set "controller.tolerations[0].key=node-role.kubernetes.io/control-plane" --set "controller.tolerations[0].operator=Exists" --set "controller.tolerations[0].effect=NoSchedule" --wait
+```
+
+(si NGINX est déjà installé, skip)
+
+Ensuite :
+
+```
+kubectl apply -f ./submission
+```
+
+Interface web sur http://localhost/. Pour tester avec curl :
+
+```
+curl -X POST http://localhost/api/polarity -H 'Content-Type: application/json' -d '{"sentence":"I hate it"}'
+curl -X POST http://localhost/api/feedback -H 'Content-Type: application/json' -d '{"sentence":"I hate it","polarity":-0.8,"correct":true}'
+curl http://localhost/admin/feedback
+```
+
+Images publiques sur Docker Hub : sebthebeast90/frontend, api-gateway, logic-api, feedback-api (tag submission).
 
 ### Commentaires généraux:
-XXXXX
+
+Aucun code des services modifié, mais 2 fichiers touchés parce que les builds ne marchaient plus :
+
+- api-gateway/Dockerfile : openjdk:8-jre-alpine -> eclipse-temurin:8-jre-alpine. L'image openjdk n'existe plus sur Docker Hub, temurin c'est le remplaçant officiel (même Java 8).
+- logic-api/api/requirements.txt : ajouté Werkzeug==2.0.3 et nltk==3.8.1. Versions pas fixées, pip prenait les plus récentes. Werkzeug 3 -> Flask plante au démarrage, nltk 3.9 -> erreur 500 sur chaque analyse.
+
+Les changements dans feedback-api/Dockerfile, initialize_submission.sh et docker-compose.yaml.tmpl étaient déjà là quand j'ai téléchargé le projet.
+
+Autres notes :
+
+- Tout en ClusterIP, juste /, /api et /admin exposés par l'Ingress. logic-api pas accessible de l'extérieur.
+- /api : l'Ingress réécrit /api/polarity en /polarity avant l'api-gateway.
+- /admin générique : enlève le préfixe /admin et envoie au bon service. Pour ajouter /admin/polarity par ex., juste un path de plus (exemple en commentaire dans ingress.yaml).
+- SQLite + 2 replicas : un seul PVC partagé par les 2 pods de feedback-api au lieu d'un StatefulSet. Avec un STS chaque replica aurait sa propre base et /admin/feedback retournerait juste une partie des feedbacks. Le PVC est ReadWriteOnce donc les 2 pods finissent sur le même noeud, même fichier.
+- feedback-api écoute sur 80 par défaut, mis ASPNETCORE_URLS=http://+:9000 pour avoir le port 9000 de l'énoncé.
+- startupProbe sur l'api-gateway parce que Spring Boot est lent à démarrer, sinon la liveness le tue avant qu'il soit prêt.
