@@ -1,0 +1,71 @@
+# api-gateway (Spring Boot) : POST /polarity -> logic-api, POST /feedback -> feedback-api
+# Exposée à l'extérieur sous le préfixe /api (voir ingress.yaml)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  labels:
+    app: api-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      containers:
+        - name: api-gateway
+          image: sebthebeast90/api-gateway:submission
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Résolution par le DNS interne du cluster (Services ClusterIP)
+            - name: LOGIC_API_URL
+              value: http://logic-api:5000
+            - name: FEEDBACK_API_URL
+              value: http://feedback-api:9000
+          # Spring Boot peut prendre du temps à démarrer : la startupProbe
+          # évite que la livenessProbe ne tue le conteneur pendant le démarrage.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  labels:
+    app: api-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: api-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

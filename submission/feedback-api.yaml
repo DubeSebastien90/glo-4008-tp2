@@ -1,0 +1,91 @@
+# feedback-api (.NET Core 2.1) : POST /feedback (insert), GET /feedback (fetch all)
+# Persistance SQLite sur un PersistentVolumeClaim partagé par les 2 replicas.
+#
+# Pourquoi un seul PVC partagé (et pas un StatefulSet) ?
+# Un StatefulSet donnerait une base SQLite distincte à chaque replica : GET /admin/feedback
+# ne retournerait alors qu'une partie des feedbacks selon le pod atteint.
+# Avec un seul PVC ReadWriteOnce, Kubernetes place les deux pods sur le nœud qui porte
+# le volume (ReadWriteOnce = un seul nœud, plusieurs pods possibles), et ils partagent
+# le même fichier Feedback.db.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: feedback-db
+  labels:
+    app: feedback-api
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feedback-api
+  labels:
+    app: feedback-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: feedback-api
+  template:
+    metadata:
+      labels:
+        app: feedback-api
+    spec:
+      containers:
+        - name: feedback-api
+          image: sebthebeast90/feedback-api:submission
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 9000
+          env:
+            # L'image aspnet:2.1 écoute sur :80 par défaut ; l'énoncé demande le port 9000.
+            - name: ASPNETCORE_URLS
+              value: http://+:9000
+            # Répertoire de la base SQLite (lu par Startup.cs) -> monté sur le PVC
+            - name: DATABASE_DIR
+              value: /usr/db
+          volumeMounts:
+            - name: db
+              mountPath: /usr/db
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: db
+          persistentVolumeClaim:
+            claimName: feedback-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feedback-api
+  labels:
+    app: feedback-api
+spec:
+  type: ClusterIP
+  selector:
+    app: feedback-api
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http
