@@ -1,7 +1,7 @@
 # Description de la remise
 
-### Nom complet: XXXXX
-### NIP: 111 111 111
+### Nom complet: Sébastien Dubé
+### NIP: 537 153 241
 ### Liste des codes et descriptions des fonctionnalités sélectionnées:
 Exemple:
 - (FA2) Intégration du Service Mesh Consul-Connect ==> 5%
