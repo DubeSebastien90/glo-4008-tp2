@@ -50,6 +50,11 @@ spec:
             # Répertoire de la base SQLite (lu par Startup.cs) -> monté sur le PVC
             - name: DATABASE_DIR
               value: /usr/db
+            # .NET Core 2.1 utilise le "Server GC" par défaut : un tas mémoire par coeur de CPU.
+            # Sur une machine avec beaucoup de coeurs, ça dépasse la limite mémoire (OOMKilled).
+            # Le GC "workstation" est largement suffisant pour ce service.
+            - name: COMPlus_gcServer
+              value: "0"
           volumeMounts:
             - name: db
               mountPath: /usr/db
@@ -67,9 +72,9 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 128Mi
             limits:
-              memory: 256Mi
+              memory: 512Mi
       volumes:
         - name: db
           persistentVolumeClaim:

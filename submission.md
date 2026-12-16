@@ -3,7 +3,9 @@
 ### Nom complet: Sébastien Dubé
 ### NIP: 537 153 241
 ### Liste des codes et descriptions des fonctionnalités sélectionnées:
-À compléter.
+- (FA1) Sécuriser et encrypter les communications au travers de certificats SSL ==> 10%
+
+FA1 : cert-manager + Issuer auto-signé (pas de vrai domaine en local), cert pour localhost dans submission/tls.yaml. Les 3 Ingress utilisent le cert, http redirige tout seul vers https (308).
 
 ### Directives nécessaires à la correction
 
@@ -27,18 +29,34 @@ helm upgrade --install ingress-nginx ingress-nginx --repo https://kubernetes.git
 
 (si NGINX est déjà installé, skip)
 
+Pour FA1 faut aussi installer cert-manager avant, sinon le Issuer/Certificate de tls.yaml passe pas :
+
+```
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml
+kubectl -n cert-manager rollout status deploy/cert-manager-webhook --timeout=300s
+```
+
 Ensuite :
 
 ```
 kubectl apply -f ./submission
 ```
 
-Interface web sur http://localhost/. Pour tester avec curl :
+Interface web sur https://localhost/. Cert auto-signé donc le navigateur va chialer, c'est normal. Attention, utiliser localhost et pas 127.0.0.1 : les Ingress ont host: localhost, sans ça NGINX servait son faux cert par défaut.
+
+Tests curl (-k à cause du cert auto-signé) :
 
 ```
-curl -X POST http://localhost/api/polarity -H 'Content-Type: application/json' -d '{"sentence":"I hate it"}'
-curl -X POST http://localhost/api/feedback -H 'Content-Type: application/json' -d '{"sentence":"I hate it","polarity":-0.8,"correct":true}'
-curl http://localhost/admin/feedback
+curl -k -X POST https://localhost/api/polarity -H 'Content-Type: application/json' -d '{"sentence":"I hate it"}'
+curl -k -X POST https://localhost/api/feedback -H 'Content-Type: application/json' -d '{"sentence":"I hate it","polarity":-0.8,"correct":true}'
+curl -k https://localhost/admin/feedback
+```
+
+Ou pour vérifier le cert pour vrai au lieu de -k :
+
+```
+kubectl get secret sentence-analyzer-tls -o jsonpath='{.data.tls\.crt}' | base64 -d > tls.crt
+curl --cacert tls.crt https://localhost/
 ```
 
 Images publiques sur Docker Hub : sebthebeast90/frontend, api-gateway, logic-api, feedback-api (tag submission).
@@ -59,4 +77,5 @@ Autres notes :
 - /admin générique : enlève le préfixe /admin et envoie au bon service. Pour ajouter /admin/polarity par ex., juste un path de plus (exemple en commentaire dans ingress.yaml).
 - SQLite + 2 replicas : un seul PVC partagé par les 2 pods de feedback-api au lieu d'un StatefulSet. Avec un STS chaque replica aurait sa propre base et /admin/feedback retournerait juste une partie des feedbacks. Le PVC est ReadWriteOnce donc les 2 pods finissent sur le même noeud, même fichier.
 - feedback-api écoute sur 80 par défaut, mis ASPNETCORE_URLS=http://+:9000 pour avoir le port 9000 de l'énoncé.
+- feedback-api se faisait OOMKill après quelques heures. .NET 2.1 = Server GC par défaut, un tas par coeur (32 coeurs chez nous...). Mis COMPlus_gcServer=0 + limite à 512Mi, réglé.
 - startupProbe sur l'api-gateway parce que Spring Boot est lent à démarrer, sinon la liveness le tue avant qu'il soit prêt.

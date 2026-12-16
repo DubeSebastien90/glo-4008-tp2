@@ -5,6 +5,9 @@
 #   /admin/<route>  -> <service>/<route>            (préfixe /admin retiré)
 #
 # Une annotation rewrite-target s'applique à tout un Ingress : d'où 3 Ingress distincts.
+#
+# FA1 : les 3 Ingress utilisent le certificat de tls.yaml (Secret sentence-analyzer-tls).
+# Avec une section tls, NGINX redirige automatiquement HTTP -> HTTPS (308).
 
 # 1) Interface web
 apiVersion: networking.k8s.io/v1
@@ -13,8 +16,13 @@ metadata:
   name: frontend
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts:
+        - localhost
+      secretName: sentence-analyzer-tls
   rules:
-    - http:
+    - host: localhost
+      http:
         paths:
           - path: /
             pathType: Prefix
@@ -34,8 +42,13 @@ metadata:
     nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts:
+        - localhost
+      secretName: sentence-analyzer-tls
   rules:
-    - http:
+    - host: localhost
+      http:
         paths:
           - path: /api(/|$)(.*)
             pathType: ImplementationSpecific
@@ -60,8 +73,13 @@ metadata:
     nginx.ingress.kubernetes.io/rewrite-target: /$1
 spec:
   ingressClassName: nginx
+  tls:
+    - hosts:
+        - localhost
+      secretName: sentence-analyzer-tls
   rules:
-    - http:
+    - host: localhost
+      http:
         paths:
           # GET /admin/feedback -> feedback-api GET /feedback
           - path: /admin/(feedback.*)

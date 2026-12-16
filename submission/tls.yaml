@@ -1,0 +1,27 @@
+# FA1 - HTTPS avec cert-manager (doit être installé avant, voir submission.md)
+# Issuer auto-signé (pas de vrai nom de domaine en local) -> Certificate pour localhost
+# -> cert-manager crée le Secret "sentence-analyzer-tls" utilisé par les Ingress.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: sentence-analyzer
+spec:
+  secretName: sentence-analyzer-tls
+  commonName: localhost
+  dnsNames:
+    - localhost
+  duration: 2160h    # 90 jours
+  renewBefore: 360h  # renouvelé 15 jours avant l'expiration
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned
+    kind: Issuer
