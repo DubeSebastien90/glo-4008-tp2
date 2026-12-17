@@ -7,6 +7,11 @@
 
 FA1 : cert-manager + Issuer auto-signé (pas de vrai domaine en local), cert pour localhost dans submission/tls.yaml. Les 3 Ingress utilisent le cert, http redirige tout seul vers https (308).
 
+- (FA32) Intégration de monitoring des ressources physiques (CPU, Mémoire, ...) ==> 5%
+- (FA34) Visualisation ==> 10%
+
+FA32 + FA34 : kube-prometheus-stack (Prometheus + Grafana + node-exporter + kube-state-metrics) installé avec Helm, config dans submission/monitoring/values.yaml. J'ai fait un dashboard Grafana "Sentence Analyzer" (submission/monitoring-dashboard.yaml) : pods prêts, CPU, mémoire, mémoire vs limite, redémarrages, réseau par pod. Les dashboards de base du chart sont là aussi (Kubernetes / Compute Resources / ...).
+
 ### Directives nécessaires à la correction
 
 Testé sur Kind avec le cluster.yaml fourni :
@@ -36,6 +41,12 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl -n cert-manager rollout status deploy/cert-manager-webhook --timeout=300s
 ```
 
+Pour FA32/FA34, installer le monitoring (values dans un sous-dossier pour que kubectl apply le prenne pas) :
+
+```
+helm upgrade --install monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 96.3.0 --namespace monitoring --create-namespace -f submission/monitoring/values.yaml --wait --timeout 10m
+```
+
 Ensuite :
 
 ```
@@ -61,6 +72,22 @@ curl --cacert tls.crt https://localhost/
 
 Images publiques sur Docker Hub : sebthebeast90/frontend, api-gateway, logic-api, feedback-api (tag submission).
 
+Grafana (login admin / glo4008), puis Dashboards -> Sentence Analyzer :
+
+```
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+```
+
+http://localhost:3000
+
+Prometheus si besoin :
+
+```
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
+```
+
+Pas d'Ingress pour Grafana/Prometheus exprès, c'est des outils d'admin donc pas exposés (même idée que pas surexposer les services).
+
 ### Commentaires généraux:
 
 Aucun code des services modifié, mais 2 fichiers touchés parce que les builds ne marchaient plus :
@@ -77,5 +104,6 @@ Autres notes :
 - /admin générique : enlève le préfixe /admin et envoie au bon service. Pour ajouter /admin/polarity par ex., juste un path de plus (exemple en commentaire dans ingress.yaml).
 - SQLite + 2 replicas : un seul PVC partagé par les 2 pods de feedback-api au lieu d'un StatefulSet. Avec un STS chaque replica aurait sa propre base et /admin/feedback retournerait juste une partie des feedbacks. Le PVC est ReadWriteOnce donc les 2 pods finissent sur le même noeud, même fichier.
 - feedback-api écoute sur 80 par défaut, mis ASPNETCORE_URLS=http://+:9000 pour avoir le port 9000 de l'énoncé.
+- Monitoring sur Kind : désactivé controller-manager, scheduler, etcd et kube-proxy dans le chart, ils écoutent sur 127.0.0.1 dans le control-plane donc Prometheus les voit "down" pour rien. Alertmanager désactivé aussi, pas demandé.
 - feedback-api se faisait OOMKill après quelques heures. .NET 2.1 = Server GC par défaut, un tas par coeur (32 coeurs chez nous...). Mis COMPlus_gcServer=0 + limite à 512Mi, réglé.
 - startupProbe sur l'api-gateway parce que Spring Boot est lent à démarrer, sinon la liveness le tue avant qu'il soit prêt.

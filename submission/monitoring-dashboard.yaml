@@ -1,0 +1,131 @@
+# FA34 - Dashboard Grafana "Sentence Analyzer"
+# Le sidecar de Grafana (kube-prometheus-stack) charge automatiquement tout ConfigMap
+# ayant le label grafana_dashboard: "1" (searchNamespace: ALL dans monitoring/values.yaml).
+# Sans le monitoring installé, ce ConfigMap est simplement ignoré.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentence-analyzer-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  sentence-analyzer.json: |
+    {
+      "uid": "sentence-analyzer",
+      "title": "Sentence Analyzer",
+      "tags": ["glo4008"],
+      "timezone": "browser",
+      "refresh": "10s",
+      "time": { "from": "now-30m", "to": "now" },
+      "schemaVersion": 39,
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "label": "Source",
+            "type": "datasource",
+            "query": "prometheus",
+            "hide": 2
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Pods prêts / désirés",
+          "gridPos": { "h": 5, "w": 24, "x": 0, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "options": { "colorMode": "background", "graphMode": "none", "textMode": "value_and_name", "reduceOptions": { "calcs": ["lastNotNull"] } },
+          "fieldConfig": { "defaults": { "unit": "none", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "kube_deployment_status_replicas_available{namespace=\"default\", deployment=~\"frontend|api-gateway|logic-api|feedback-api\"} / kube_deployment_spec_replicas{namespace=\"default\", deployment=~\"frontend|api-gateway|logic-api|feedback-api\"}",
+              "legendFormat": "{{deployment}}"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "CPU par pod",
+          "gridPos": { "h": 9, "w": 12, "x": 0, "y": 5 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "cores", "decimals": 3 } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"default\", container!=\"\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"}[2m]))",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Mémoire par pod",
+          "gridPos": { "h": 9, "w": 12, "x": 12, "y": 5 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "bytes" } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"default\", container!=\"\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"})",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "bargauge",
+          "title": "Mémoire utilisée / limite",
+          "gridPos": { "h": 9, "w": 12, "x": 0, "y": 14 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "options": { "orientation": "horizontal", "displayMode": "gradient", "reduceOptions": { "calcs": ["lastNotNull"] } },
+          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.7 }, { "color": "red", "value": 0.9 } ] } } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"default\", container!=\"\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"default\", resource=\"memory\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"})",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Redémarrages de conteneurs (1h)",
+          "gridPos": { "h": 9, "w": 12, "x": 12, "y": 14 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"default\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"}[1h]))",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Réseau reçu / envoyé par pod",
+          "gridPos": { "h": 9, "w": 24, "x": 0, "y": 23 },
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": { "defaults": { "unit": "Bps" } },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (pod) (rate(container_network_receive_bytes_total{namespace=\"default\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"}[2m]))",
+              "legendFormat": "{{pod}} reçu"
+            },
+            {
+              "refId": "B",
+              "expr": "-sum by (pod) (rate(container_network_transmit_bytes_total{namespace=\"default\", pod=~\"(frontend|api-gateway|logic-api|feedback-api)-.*\"}[2m]))",
+              "legendFormat": "{{pod}} envoyé"
+            }
+          ]
+        }
+      ]
+    }

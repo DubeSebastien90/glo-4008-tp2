@@ -1,0 +1,41 @@
+# FA32 / FA34 - Valeurs Helm pour kube-prometheus-stack (Prometheus + Grafana)
+# PAS un manifeste Kubernetes : utilisé par "helm install ... -f submission/monitoring/values.yaml"
+# (kubectl apply -f ./submission ne lit pas les sous-dossiers)
+
+# Sur Kind, ces composantes écoutent sur 127.0.0.1 dans le control-plane :
+# Prometheus ne peut pas les joindre, ce qui donne des cibles "down" et des alertes inutiles.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+      limits:
+        memory: 1Gi
+
+grafana:
+  adminUser: admin
+  adminPassword: glo4008
+  # Pas d'Ingress : Grafana reste interne au cluster (accès par port-forward, voir submission.md)
+  ingress:
+    enabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      # Charge aussi les dashboards définis dans d'autres namespaces (ex. celui de l'app, dans default)
+      searchNamespace: ALL
