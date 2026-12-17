@@ -12,6 +12,10 @@ FA1 : cert-manager + Issuer auto-signé (pas de vrai domaine en local), cert pou
 
 FA32 + FA34 : kube-prometheus-stack (Prometheus + Grafana + node-exporter + kube-state-metrics) installé avec Helm, config dans submission/monitoring/values.yaml. J'ai fait un dashboard Grafana "Sentence Analyzer" (submission/monitoring-dashboard.yaml) : pods prêts, CPU, mémoire, mémoire vs limite, redémarrages, réseau par pod. Les dashboards de base du chart sont là aussi (Kubernetes / Compute Resources / ...).
 
+- (FA41) Intégration d'un système de Continuous Delivery (ArgoCD) ==> 15%
+
+FA41 : Argo CD surveille submission/ sur mon repo GitHub public (https://github.com/DubeSebastien90/glo-4008-tp2, branche main) et applique tout seul ce qui est poussé. Sync auto avec prune (enlevé du repo -> enlevé du cluster) et selfHeal (changement à la main dans le cluster -> remis comme dans Git). Application dans submission/argocd/application.yaml. Testé : kubectl scale logic-api à 1, Argo le remet à 2 en quelques secondes.
+
 ### Directives nécessaires à la correction
 
 Testé sur Kind avec le cluster.yaml fourni :
@@ -53,6 +57,17 @@ Ensuite :
 kubectl apply -f ./submission
 ```
 
+Pour FA41, installer Argo CD puis créer l'Application (sous-dossier aussi, le type Application existe pas tant qu'Argo est pas installé) :
+
+```
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+kubectl apply -f submission/argocd/application.yaml
+```
+
+Argo prend le relais sur ce que kubectl apply a créé (même ressources). En théorie on pourrait sauter le kubectl apply -f ./submission et laisser Argo tout déployer, mais je l'ai laissé pour respecter la consigne.
+
 Interface web sur https://localhost/. Cert auto-signé donc le navigateur va chialer, c'est normal. Attention, utiliser localhost et pas 127.0.0.1 : les Ingress ont host: localhost, sans ça NGINX servait son faux cert par défaut.
 
 Tests curl (-k à cause du cert auto-signé) :
@@ -86,7 +101,16 @@ Prometheus si besoin :
 kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
 ```
 
-Pas d'Ingress pour Grafana/Prometheus exprès, c'est des outils d'admin donc pas exposés (même idée que pas surexposer les services).
+Argo CD (user admin) :
+
+```
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl -n argocd port-forward svc/argocd-server 8080:443
+```
+
+https://localhost:8080 -> app sentence-analyzer, devrait être Synced / Healthy.
+
+Pas d'Ingress pour Grafana/Prometheus/Argo exprès, c'est des outils d'admin donc pas exposés (même idée que pas surexposer les services).
 
 ### Commentaires généraux:
 

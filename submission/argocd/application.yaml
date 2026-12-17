@@ -1,0 +1,39 @@
+# FA41 - Continuous Delivery avec Argo CD
+# Argo CD surveille le dossier submission/ de mon dépôt GitHub (branche main) et
+# applique automatiquement chaque changement poussé dans le cluster.
+#
+# À appliquer APRÈS l'installation d'Argo CD (voir submission.md) :
+#   kubectl apply -f submission/argocd/application.yaml
+# (dans un sous-dossier pour que "kubectl apply -f ./submission" ne le prenne pas
+#  avant qu'Argo CD soit installé : le type Application n'existerait pas encore)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sentence-analyzer
+  namespace: argocd
+  finalizers:
+    # Supprimer l'Application supprime aussi les ressources qu'elle a déployées
+    - resources-finalizer.argocd.argoproj.io/foreground
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/DubeSebastien90/glo-4008-tp2.git
+    targetRevision: main
+    path: submission
+    directory:
+      # Seulement les fichiers à la racine de submission/ (comme kubectl apply -f ./submission) :
+      # monitoring/values.yaml (valeurs Helm) et argocd/ (ce fichier) sont exclus.
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true     # une ressource retirée du dépôt est retirée du cluster
+      selfHeal: true  # une modification manuelle dans le cluster est annulée (Git = source de vérité)
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
