@@ -90,6 +90,8 @@ Pas d'Ingress pour Grafana/Prometheus exprès, c'est des outils d'admin donc pas
 
 ### Commentaires généraux:
 
+Petite note sur les commits : ils sont au nom de medmouine parce que le .git/config du zip avait le user.name/user.email du prof en local, ça passait par-dessus ma config globale. Pas vu avant d'avoir commit, c'est bien moi qui ai fait les commits après "add kind cluster config and remove init script".
+
 Aucun code des services modifié, mais 2 fichiers touchés parce que les builds ne marchaient plus :
 
 - api-gateway/Dockerfile : openjdk:8-jre-alpine -> eclipse-temurin:8-jre-alpine. L'image openjdk n'existe plus sur Docker Hub, temurin c'est le remplaçant officiel (même Java 8).
