@@ -2,6 +2,8 @@
 
 ### Nom complet: Sébastien Dubé
 ### NIP: 537 153 241
+### Nom complet: Lamine Gueye
+### NIP: 537 161 235
 ### Liste des codes et descriptions des fonctionnalités sélectionnées:
 - (FA1) Sécuriser et encrypter les communications au travers de certificats SSL ==> 10%
 
@@ -17,6 +19,10 @@ FA32 + FA34 : kube-prometheus-stack (Prometheus + Grafana + node-exporter + kube
 FA41 : Argo CD surveille submission/ sur mon repo GitHub public (https://github.com/DubeSebastien90/glo-4008-tp2, branche main) et applique tout seul ce qui est poussé. Sync auto avec prune (enlevé du repo -> enlevé du cluster) et selfHeal (changement à la main dans le cluster -> remis comme dans Git). Application dans submission/argocd/application.yaml. Testé : kubectl scale logic-api à 1, Argo le remet à 2 en quelques secondes.
 
 ### Directives nécessaires à la correction
+
+> **IMPORTANT : tester avec `https://localhost/...` et non `127.0.0.1`.** Les Ingress ont `host: localhost` (requis pour le certificat TLS), donc toute autre adresse donne un 404.
+>
+> **Images en linux/amd64 seulement** (comme le projet de base : .NET Core 2.1 n'existe pas en arm64). Sur un Mac Apple Silicon, les pods tombent en `ImagePullBackOff` et l'app répond 503 : corriger sur une machine amd64.
 
 Testé sur Kind avec le cluster.yaml fourni :
 
